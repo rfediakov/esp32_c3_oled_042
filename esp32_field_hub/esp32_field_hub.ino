@@ -14,6 +14,9 @@ namespace {
 
 constexpr uint8_t SDA_PIN = 5;
 constexpr uint8_t SCL_PIN = 6;
+constexpr uint8_t MODE_BUTTON_PIN = 0;
+constexpr uint8_t WIFI_SCAN_BUTTON_PIN = 1;
+constexpr uint8_t BLE_SCAN_BUTTON_PIN = 3;
 constexpr uint8_t SCREEN_WIDTH = 72;
 constexpr uint8_t SCREEN_HEIGHT = 40;
 constexpr uint8_t MAX_WIFI_NETWORKS = 32;
@@ -25,6 +28,7 @@ constexpr uint32_t DEFAULT_BLE_INTERVAL_SECONDS = 60;
 constexpr uint32_t DEFAULT_BLE_DURATION_SECONDS = 4;
 constexpr uint32_t DEFAULT_PAGE_INTERVAL_MS = 3500;
 constexpr uint32_t DISPLAY_REFRESH_MS = 500;
+constexpr uint32_t BUTTON_DEBOUNCE_MS = 35;
 
 struct WifiNetwork {
   String ssid;
@@ -37,6 +41,13 @@ struct BleDevice {
   char name[BLE_NAME_LENGTH];
   char address[BLE_ADDRESS_LENGTH];
   int32_t rssi;
+};
+
+struct ButtonState {
+  uint8_t pin;
+  bool stableHigh;
+  bool lastReading;
+  uint32_t lastChangeAt;
 };
 
 struct AppSettings {
@@ -78,6 +89,11 @@ uint32_t nextGazeAt = 0;
 uint32_t nextBlinkAt = 0;
 uint32_t blinkStartedAt = 0;
 bool blinking = false;
+ButtonState buttons[] = {
+    {MODE_BUTTON_PIN, true, true, 0},
+    {WIFI_SCAN_BUTTON_PIN, true, true, 0},
+    {BLE_SCAN_BUTTON_PIN, true, true, 0},
+};
 
 const char* const DISPLAY_MODES[] = {"wifi", "ble", "assistant", "cycle"};
 constexpr uint8_t DISPLAY_MODE_COUNT =
@@ -624,6 +640,61 @@ void serviceAutomaticScans(uint32_t now) {
   }
 }
 
+void setupButtons() {
+  const uint32_t now = millis();
+  for (ButtonState& button : buttons) {
+    pinMode(button.pin, INPUT_PULLUP);
+    button.stableHigh = digitalRead(button.pin) == HIGH;
+    button.lastReading = button.stableHigh;
+    button.lastChangeAt = now;
+  }
+}
+
+bool wasButtonPressed(ButtonState& button, uint32_t now) {
+  const bool readingHigh = digitalRead(button.pin) == HIGH;
+  if (readingHigh != button.lastReading) {
+    button.lastReading = readingHigh;
+    button.lastChangeAt = now;
+  }
+  if (now - button.lastChangeAt < BUTTON_DEBOUNCE_MS ||
+      readingHigh == button.stableHigh) {
+    return false;
+  }
+
+  button.stableHigh = readingHigh;
+  return !readingHigh;
+}
+
+void serviceButtons(uint32_t now) {
+  if (wasButtonPressed(buttons[0], now)) {
+    uint8_t modeIndex = 0;
+    for (uint8_t i = 0; i < DISPLAY_MODE_COUNT; ++i) {
+      if (settings.displayMode == DISPLAY_MODES[i]) {
+        modeIndex = i;
+        break;
+      }
+    }
+    settings.displayMode =
+        DISPLAY_MODES[(modeIndex + 1) % DISPLAY_MODE_COUNT];
+    cycleMode = 0;
+    lastModeChangeAt = now;
+    preferences.putString("mode", settings.displayMode);
+    Serial.printf("Display mode: %s\n", settings.displayMode.c_str());
+  }
+
+  if (wasButtonPressed(buttons[1], now)) {
+    if (wifiScanRunning || bleScanRunning) {
+      Serial.println(F("Wi-Fi scan button ignored: radio is busy."));
+    } else {
+      startWifiScan();
+    }
+  }
+
+  if (wasButtonPressed(buttons[2], now) && !startBleScan()) {
+    Serial.println(F("BLE scan button ignored: radio is busy."));
+  }
+}
+
 }  // namespace
 
 void setup() {
@@ -633,6 +704,7 @@ void setup() {
   display.begin();
   loadSettings();
   display.setContrast(settings.contrast);
+  setupButtons();
   randomSeed(esp_random());
 
   bleStateMutex = xSemaphoreCreateMutex();
@@ -666,6 +738,7 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  serviceButtons(millis());
   serviceWifiScan();
   serviceAutomaticScans(millis());
 

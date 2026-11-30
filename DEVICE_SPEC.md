@@ -17,6 +17,9 @@
 |---|---|---|
 | **GPIO 5** | SDA | I2C Data line connected to the built-in 0.42" OLED display |
 | **GPIO 6** | SCL | I2C Clock line connected to the built-in 0.42" OLED display |
+| **GPIO 0** | Mode button | Optional momentary button to GND; cycles OLED modes |
+| **GPIO 1** | Wi-Fi scan button | Optional momentary button to GND |
+| **GPIO 3** | BLE scan button | Optional momentary button to GND |
 | **USB** | D+/D- | Native USB-Serial/JTAG interface (Port: `/dev/cu.usbmodem3101` on macOS) |
 
 ---
@@ -40,4 +43,5 @@ U8G2_SSD1306_72X40_ER_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
 1. **I2C Initialization**: Always call `Wire.begin(SDA_PIN, SCL_PIN);` before `u8g2.begin();`.
 2. **Display Constraints**: Screen dimensions are strictly 72 pixels wide by 40 pixels high. Font selection is critical (use compact fonts like `u8g2_font_5x7_tf` or `u8g2_font_6x12_tf`).
 3. **Wi-Fi Scanning**: Use asynchronous scanning (`WiFi.scanNetworks(true, false)`) to prevent blocking the UI loop and display responsiveness.
-4. **Board FQBN for CLI**: `esp32:esp32:esp32_family` (or `esp32:esp32:esp32c3`).
+4. **Buttons**: Optional push buttons connect GPIO 0/1/3 to GND and use `INPUT_PULLUP`; see [`esp32_field_hub/BUTTONS.md`](./esp32_field_hub/BUTTONS.md).
+5. **Board FQBN for CLI**: `esp32:esp32:esp32_family` (or `esp32:esp32:esp32c3`).

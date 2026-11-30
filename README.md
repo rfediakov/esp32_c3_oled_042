@@ -23,6 +23,10 @@ baud. Join the open access point (no Wi-Fi password), then open
 scan results and change settings. Scanned Wi-Fi and BLE results are held in
 memory only; the app does not connect to discovered devices or networks.
 
+For physical controls, connect momentary buttons to GPIO 0, 1, and 3. See the
+[push-button wiring guide](./esp32_field_hub/BUTTONS.md) for pin assignments
+and step-by-step wiring.
+
 ---
 
 ## 📸 Working Prototype
